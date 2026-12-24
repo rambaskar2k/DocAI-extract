@@ -1,0 +1,11 @@
+{
+  "lc": {
+    "lc_number": "LC2026EXP00417",
+    "currency": "USD",
+    "amount": 125000.0,
+    "expiry_date": "2027-01-15",
+    "latest_shipment_date": "2026-12-20",
+    "port_of_loading": "CHENNAI PORT, INDIA",
+    "presentation_period_days": 21
+  }
+}

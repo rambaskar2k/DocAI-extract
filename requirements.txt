@@ -1,0 +1,10 @@
+anthropic>=1.0
+pydantic>=2
+pymupdf
+pytest
+# For scanned documents (local, free). A GPU build of paddlepaddle is much faster at volume.
+paddleocr>=3.0
+paddlepaddle
+fastapi
+uvicorn
+python-multipart

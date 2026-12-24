@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LC document extraction</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --line: #dde1e6; --text: #1d2330; --muted: #5d6675;
+    --accent: #2457c5; --ok: #1d7a46; --ok-bg: #e6f4ec; --warn: #9a5b00; --warn-bg: #fff3dc;
+    --bad: #b42318; --bad-bg: #fdecea; --mark: #ffe58a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 auto 0 0; }
+  label.inline { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  select, input, textarea, button { font: inherit; color: inherit; }
+  select, input[type=text], textarea { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; background: #fff; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  main { padding: 16px 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+
+  #drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); background: var(--panel); }
+  #drop.over { border-color: var(--accent); background: #eef3fd; }
+  #staged { margin: 10px 0 0; padding: 0; list-style: none; }
+  #staged li { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  #staged li span { flex: 1; text-align: left; color: var(--text); }
+  .actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 10px; }
+  #status { color: var(--muted); margin-right: auto; }
+
+  #issues { margin: 14px 0; display: flex; flex-direction: column; gap: 6px; }
+  .issue { padding: 8px 12px; border-radius: 8px; border: 1px solid; }
+  .issue.discrepancy, .issue.error { background: var(--bad-bg); border-color: #f3b8b2; color: var(--bad); }
+  .issue.review { background: var(--warn-bg); border-color: #f1d39a; color: var(--warn); }
+  .issue.none { background: var(--ok-bg); border-color: #b5dcc5; color: var(--ok); }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  .tab { border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; padding: 7px 14px; background: none; color: var(--muted); }
+  .tab.active { background: var(--panel); border-color: var(--line); color: var(--text); margin-bottom: -1px; }
+  .meta { color: var(--muted); font-size: 12px; padding: 8px 0; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 10px; background: #eef1f5; font-size: 12px; margin-right: 4px; color: var(--text); }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: calc(100vh - 230px); min-height: 480px; }
+  .pane { display: flex; flex-direction: column; min-height: 0; }
+  .pane-head { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .pane-head .grow { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 6px 0 0 6px; }
+  .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .seg button.on { background: #eef3fd; border-color: var(--accent); color: var(--accent); position: relative; }
+  .viewer { flex: 1; overflow: auto; min-height: 0; }
+  .viewer iframe { width: 100%; height: 100%; border: 0; }
+  .viewer img { max-width: 100%; display: block; margin: 0 auto; }
+  .viewer pre { margin: 0; padding: 12px 14px; white-space: pre-wrap; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
+  .viewer .empty { padding: 30px; color: var(--muted); text-align: center; }
+  mark { background: var(--mark); border-radius: 2px; }
+  mark.cur { outline: 2px solid #e0a800; }
+
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: #fafbfc; }
+  tr.row.sel td { background: #eef3fd; }
+  td.name { width: 30%; color: var(--muted); font-size: 13px; }
+  td.name .hint { display: block; font-size: 11px; color: #9aa2ae; }
+  td.val input, td.val textarea, td.val select { width: 100%; }
+  td.val textarea { min-height: 54px; resize: vertical; }
+  td.mark { width: 76px; white-space: nowrap; text-align: right; }
+  td.mark button { padding: 2px 8px; }
+  tr.correct td.val :is(input,textarea,select) { border-color: #9dd0b2; background: var(--ok-bg); }
+  tr.corrected td.val :is(input,textarea,select) { border-color: #9db8ee; background: #eef3fd; }
+  tr.wrong td.val :is(input,textarea,select) { border-color: #f3b8b2; background: var(--bad-bg); }
+  tr.unreadable td.name { color: var(--warn); }
+  button.ok.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+  button.no.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .foot { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-top: 1px solid var(--line); }
+  .foot .tally { margin-right: auto; color: var(--muted); font-size: 12px; }
+  .err { color: var(--bad); padding: 16px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LC document extraction</h1>
+  <label class="inline">Model
+    <select id="model">
+      <option value="claude-opus-5-5">Claude Opus 5.5</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest)</option>
+    </select>
+  </label>
+  <label class="inline"><input type="checkbox" id="vision"> Claude reads scans (no OCR)</label>
+  <label class="inline">Earlier sets <select id="history"><option value="">—</option></select></label>
+</header>
+
+<main>
+  <div id="keywarn" class="issue error hidden" style="margin-bottom:12px">
+    No Claude API key yet, so PDFs and scans cannot be extracted (MT700 text still works).
+    Open <code>.env</code> in the project folder, paste your key after <code>ANTHROPIC_API_KEY=</code>, save, then reload this page.
+  </div>
+  <section id="upload">
+    <div id="drop">Drop an LC presentation here (LC / MT700, invoice, bill of lading), or
+      <button type="button" id="pick">choose files</button>
+      <input type="file" id="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff,.txt" hidden>
+      <ul id="staged"></ul>
+      <div class="actions">
+        <span id="status"></span>
+        <button type="button" id="clear">Clear</button>
+        <button type="button" class="primary" id="run" disabled>Extract</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="result" class="hidden">
+    <div id="issues"></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="meta" id="meta"></div>
+    <div class="split">
+      <div class="card pane">
+        <div class="pane-head">
+          <div class="seg"><button id="v-orig" class="on">Original</button><button id="v-text">Extracted text</button></div>
+          <span class="grow" id="find-note"></span>
+        </div>
+        <div class="viewer" id="viewer"></div>
+      </div>
+      <div class="card pane">
+        <div class="pane-head"><strong>Extracted values</strong>
+          <span class="grow">Click a row to find it in the text. Mark each value ✓ or ✗, or type the right value.</span></div>
+        <div class="viewer"><table><tbody id="fields"></tbody></table></div>
+        <div class="foot"><span class="tally" id="tally"></span>
+          <button id="all-ok">Mark unchecked ✓</button>
+          <button class="primary" id="save">Save as expected.json</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const TYPES = { lc: "Letter of credit", invoice: "Commercial invoice", bl: "Bill of lading" };
+const HINTS = { lc_number: "20", issue_date: "31C", expiry_date: "31D", expiry_place: "31D", applicant: "50",
+  beneficiary: "59", currency: "32B", amount: "32B", tolerance_plus_pct: "39A", tolerance_minus_pct: "39A",
+  partial_shipments: "43P", transhipment: "43T", port_of_loading: "44E", port_of_discharge: "44F",
+  latest_shipment_date: "44C", goods_description: "45A", documents_required: "46A",
+  additional_conditions: "47A", presentation_period_days: "48" };
+
+let staged = [];          // {file, type}
+let result = null;        // server result
+let active = 0;           // index into result.files
+let view = "orig";
+let checks = {};          // checks[docType][field] = {status, value}
+
+// ---------- upload ----------
+function guessType(name) {
+  const n = name.toLowerCase();
+  if (/(mt700|lc|credit)/.test(n)) return "lc";
+  if (/(invoice|inv)/.test(n)) return "invoice";
+  if (/(bl|lading|bol)/.test(n)) return "bl";
+  return "lc";
+}
+function addFiles(list) {
+  for (const f of list) staged.push({ file: f, type: guessType(f.name) });
+  renderStaged();
+}
+function renderStaged() {
+  $("staged").innerHTML = "";
+  staged.forEach((s, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span></span><select>${Object.entries(TYPES).map(([k, v]) =>
+      `<option value="${k}" ${k === s.type ? "selected" : ""}>${v}</option>`).join("")}</select><button>Remove</button>`;
+    li.querySelector("span").textContent = `${s.file.name} (${Math.ceil(s.file.size / 1024)} KB)`;
+    li.querySelector("select").onchange = (e) => (s.type = e.target.value);
+    li.querySelector("button").onclick = () => { staged.splice(i, 1); renderStaged(); };
+    $("staged").appendChild(li);
+  });
+  $("run").disabled = !staged.length;
+}
+$("pick").onclick = () => $("file").click();
+$("file").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+$("clear").onclick = () => { staged = []; renderStaged(); };
+const drop = $("drop");
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); addFiles(e.dataTransfer.files); };
+
+$("run").onclick = async () => {
+  const fd = new FormData();
+  staged.forEach((s) => { fd.append("files", s.file); fd.append("types", s.type); });
+  fd.append("model", $("model").value);
+  fd.append("vision", $("vision").checked);
+  $("run").disabled = true;
+  $("status").textContent = "Extracting… scans and long documents can take a minute.";
+  try {
+    const r = await fetch("/api/extract", { method: "POST", body: fd });
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    const data = await r.json();
+    staged = []; renderStaged();
+    $("status").textContent = "";
+    show(data);
+    loadHistory();
+  } catch (e) {
+    $("status").textContent = "Failed: " + e.message;
+    $("run").disabled = false;
+  }
+};
+
+// ---------- history ----------
+async function loadHistory() {
+  const sets = await (await fetch("/api/sets")).json();
+  $("history").innerHTML = `<option value="">—</option>` + sets.map((s) =>
+    `<option value="${s.set}">${s.set} · ${s.files.length} file(s)${s.checked ? " · checked" : ""}</option>`).join("");
+}
+$("history").onchange = async (e) => {
+  if (!e.target.value) return;
+  show(await (await fetch(`/api/sets/${e.target.value}`)).json());
+};
+
+// ---------- result ----------
+function show(data) {
+  result = data; active = 0; checks = {};
+  const exp = data.expected || {};
+  for (const f of data.files) {
+    if (!f.fields) continue;
+    checks[f.doc_type] = {};
+    for (const [k, v] of Object.entries(f.fields)) {
+      if (k === "unreadable_fields") continue;
+      const e = exp[f.doc_type];
+      if (e && k in e) checks[f.doc_type][k] = { status: same(e[k], v) ? "correct" : "corrected", value: e[k] };
+      else checks[f.doc_type][k] = { status: "", value: v };
+    }
+  }
+  $("result").classList.remove("hidden");
+  renderIssues(); renderTabs(); renderDoc();
+}
+function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+function renderIssues() {
+  const box = $("issues");
+  const extra = `Model ${result.model}${result.vision ? ", vision" : ""} · LLM cost $${(result.cost_usd || 0).toFixed(4)}`;
+  if (!result.issues.length) {
+    box.innerHTML = `<div class="issue none">No discrepancies found by the automatic checks. ${extra}</div>`;
+    return;
+  }
+  box.innerHTML = "";
+  for (const i of result.issues) {
+    const d = document.createElement("div");
+    d.className = "issue " + i.severity;
+    d.textContent = `${{ review: "Review", error: "Error" }[i.severity] || "Discrepancy"} · ${i.rule.replace(/_/g, " ")}: ${i.detail}`;
+    box.appendChild(d);
+  }
+  const m = document.createElement("div"); m.className = "meta"; m.textContent = extra; box.appendChild(m);
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = "";
+  result.files.forEach((f, i) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (i === active ? " active" : "");
+    b.textContent = `${TYPES[f.doc_type] || f.doc_type} · ${f.file}`;
+    b.onclick = () => { active = i; renderTabs(); renderDoc(); };
+    $("tabs").appendChild(b);
+  });
+}
+
+function renderDoc() {
+  const f = result.files[active];
+  const route = { mt700: "SWIFT tags (no AI)", text: "PDF text layer + Claude", paddle: "PaddleOCR + Claude",
+    sarvam: "Sarvam OCR + Claude", vision: "Claude read the page" }[f.route] || f.route || "failed";
+  let meta = `<span class="badge">${route}</span>`;
+  if (f.ocr_confidence != null) meta += `<span class="badge">OCR confidence ${(f.ocr_confidence * 100).toFixed(0)}%</span>`;
+  if (f.usage) meta += `<span class="badge">${f.usage.input_tokens} in / ${f.usage.output_tokens} out tokens · $${f.usage.cost_usd.toFixed(4)}</span>`;
+  $("meta").innerHTML = meta;
+  setView(view);
+  renderFields();
+}
+
+// ---------- left pane ----------
+function setView(v, highlight) {
+  view = v;
+  $("v-orig").classList.toggle("on", v === "orig");
+  $("v-text").classList.toggle("on", v === "text");
+  const f = result.files[active];
+  const box = $("viewer");
+  $("find-note").textContent = "";
+  if (v === "orig") {
+    const url = `/files/${result.set}/${encodeURIComponent(f.file)}`;
+    const ext = f.file.split(".").pop().toLowerCase();
+    if (ext === "pdf") box.innerHTML = `<iframe src="${url}"></iframe>`;
+    else if (["png", "jpg", "jpeg", "webp", "bmp"].includes(ext)) box.innerHTML = `<img src="${url}" alt="">`;
+    else if (["tif", "tiff"].includes(ext)) box.innerHTML = `<div class="empty">Browsers cannot show TIFF. Use “Extracted text”, or <a href="${url}">download the file</a>.</div>`;
+    else { box.innerHTML = "<pre></pre>"; box.querySelector("pre").textContent = f.text || ""; }
+    return;
+  }
+  if (!f.text) {
+    box.innerHTML = `<div class="empty">${f.error ? "Extraction failed: " + esc(f.error)
+      : "No text layer: Claude read the page image directly. Compare against “Original”."}</div>`;
+    return;
+  }
+  box.innerHTML = "<pre></pre>";
+  const pre = box.querySelector("pre");
+  const re = highlight ? patternFor(highlight) : null;
+  if (!re) { pre.textContent = f.text; return; }
+  let html = "", last = 0, n = 0;
+  for (const m of f.text.matchAll(re)) {
+    if (!m[0]) continue;
+    html += esc(f.text.slice(last, m.index)) + `<mark${n ? "" : ' class="cur"'}>${esc(m[0])}</mark>`;
+    last = m.index + m[0].length; n++;
+  }
+  pre.innerHTML = html + esc(f.text.slice(last));
+  $("find-note").textContent = n ? `${n} match${n > 1 ? "es" : ""} in text` : "Value not found word-for-word in the text";
+  pre.querySelector("mark.cur")?.scrollIntoView({ block: "center" });
+}
+$("v-orig").onclick = () => setView("orig");
+$("v-text").onclick = () => setView("text");
+
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+function rx(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+function patternFor(value) {
+  if (value == null || value === "") return null;
+  if (Array.isArray(value)) value = value[0];
+  if (value == null) return null;
+  if (typeof value === "number") {
+    const digits = String(Math.trunc(value)).split("").join("[,.\\s]?");
+    return new RegExp(digits, "g");
+  }
+  const s = String(value).trim();
+  const d = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (d) {
+    const [, y, m, day] = d, yy = y.slice(2), mon = MONTHS[+m - 1];
+    return new RegExp([`${yy}${m}${day}`, `${y}-${m}-${day}`, `${day}[./-]${m}[./-](?:${y}|${yy})`,
+      `0?${+day}\\W{0,2}${mon}\\w*\\W{0,2}(?:${y}|${yy})`, `${mon}\\w*\\W{0,2}0?${+day},?\\W{0,2}${y}`].join("|"), "gi");
+  }
+  const words = s.split(/\W+/).filter(Boolean).slice(0, 8).map(rx);
+  return words.length ? new RegExp(words.join("\\W+"), "gi") : null;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+// ---------- right pane ----------
+function label(k) { return k.replace(/_/g, " ").replace(/\b(lc|bl)\b/g, (m) => m.toUpperCase()).replace(/^./, (c) => c.toUpperCase()); }
+
+function renderFields() {
+  const f = result.files[active];
+  const body = $("fields");
+  body.innerHTML = "";
+  if (!f.fields) { body.innerHTML = `<tr><td class="err">${esc(f.error || "No fields extracted")}</td></tr>`; tally(); return; }
+  const unreadable = new Set(f.fields.unreadable_fields || []);
+  for (const [k, orig] of Object.entries(f.fields)) {
+    if (k === "unreadable_fields") continue;
+    const c = checks[f.doc_type][k];
+    const tr = document.createElement("tr");
+    tr.className = "row " + c.status + (unreadable.has(k) ? " unreadable" : "");
+    const hint = f.doc_type === "lc" && HINTS[k] ? `<span class="hint">MT700 field ${HINTS[k]}</span>` : "";
+    const flag = unreadable.has(k) ? `<span class="hint">Model could not read this</span>` : "";
+    tr.innerHTML = `<td class="name">${label(k)}${hint}${flag}</td><td class="val"></td>
+      <td class="mark"><button class="ok ${c.status === "correct" ? "on" : ""}" title="Correct">✓</button>
+      <button class="no ${c.status === "wrong" ? "on" : ""}" title="Wrong">✗</button></td>`;
+    tr.querySelector(".val").appendChild(editor(orig, c));
+    tr.onclick = (e) => {
+      if (e.target.closest("button")) return;
+      body.querySelectorAll("tr.sel").forEach((r) => r.classList.remove("sel"));
+      tr.classList.add("sel");
+      setView("text", c.value ?? orig);
+    };
+    tr.querySelector(".ok").onclick = () => { c.status = c.status === "correct" ? "" : "correct"; c.value = orig; renderFields(); };
+    tr.querySelector(".no").onclick = () => { c.status = c.status === "wrong" ? "" : "wrong"; renderFields(); };
+    body.appendChild(tr);
+  }
+  tally();
+}
+
+function editor(orig, c) {
+  let el;
+  const v = c.value;
+  if (typeof orig === "boolean" || (orig === null && typeof v === "boolean")) {
+    el = document.createElement("select");
+    el.innerHTML = `<option value="">(none)</option><option value="true">Yes</option><option value="false">No</option>`;
+    el.value = v == null ? "" : String(v);
+  } else if (Array.isArray(orig)) {
+    el = document.createElement("textarea");
+    el.value = (v || []).join("\n");
+    el.title = "One item per line";
+    el.rows = Math.min(8, Math.max(2, (v || []).length));
+  } else if (typeof v === "string" && v.length > 60) {
+    el = document.createElement("textarea");
+    el.value = v;
+  } else {
+    el = document.createElement("input");
+    el.type = "text";
+    el.value = v ?? "";
+    el.placeholder = "(none)";
+  }
+  el.onchange = () => {
+    c.value = parseValue(el.value, orig);
+    c.status = same(c.value, orig) ? "correct" : "corrected";
+    renderFields();
+  };
+  return el;
+}
+function parseValue(text, orig) {
+  if (Array.isArray(orig)) return text.split("\n").map((s) => s.trim()).filter(Boolean);
+  if (text.trim() === "") return null;
+  if (typeof orig === "boolean") return text === "true";
+  if (typeof orig === "number") { const n = Number(text.replace(/,/g, "")); return Number.isNaN(n) ? text : n; }
+  return text;
+}
+
+function tally() {
+  const n = { correct: 0, corrected: 0, wrong: 0, "": 0 };
+  for (const doc of Object.values(checks)) for (const c of Object.values(doc)) n[c.status]++;
+  const total = n.correct + n.corrected + n.wrong + n[""];
+  const acc = n.correct + n.corrected ? ` · extraction accuracy so far ${Math.round(100 * n.correct / (n.correct + n.corrected + n.wrong))}%` : "";
+  $("tally").textContent = `All documents: ${n.correct} ✓, ${n.corrected} corrected, ${n.wrong} ✗ not fixed, ${n[""]} unchecked of ${total}${acc}`;
+}
+
+$("all-ok").onclick = () => {
+  const f = result.files[active];
+  if (!f.fields) return;
+  for (const [k, c] of Object.entries(checks[f.doc_type])) if (!c.status) { c.status = "correct"; c.value = f.fields[k]; }
+  renderFields();
+};
+
+$("save").onclick = async () => {
+  const expected = {};
+  let skipped = 0;
+  for (const [doc, fields] of Object.entries(checks)) {
+    for (const [k, c] of Object.entries(fields)) {
+      if (c.status === "correct" || c.status === "corrected") (expected[doc] ||= {})[k] = c.value;
+      else if (c.status === "wrong") skipped++;
+    }
+  }
+  const r = await fetch(`/api/sets/${result.set}/expected`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(expected) });
+  const out = await r.json();
+  alert(r.ok ? `Saved ${out.saved} checked value(s) to uploads/${result.set}/expected.json` +
+    (skipped ? `\n${skipped} value(s) marked ✗ without a correction were left out.` : "")
+    : "Save failed: " + out.detail);
+  loadHistory();
+};
+
+loadHistory();
+fetch("/api/status").then((r) => r.json()).then((s) => $("keywarn").classList.toggle("hidden", s.claude_key));
+</script>
+</body>
+</html>
