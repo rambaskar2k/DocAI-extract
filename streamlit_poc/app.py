@@ -295,6 +295,8 @@ def main():
         use_ocr = st.toggle("Use PaddleOCR for pages without a text layer", value=True)
         ocr_dpi = st.select_slider("OCR resolution (DPI)", [200, 300, 400], value=300)
         view_dpi = st.select_slider("Preview resolution (DPI)", [100, 150, 200], value=150)
+        pane_height = st.slider("Viewer height (pixels)", 500, 1600, 900, step=50,
+                                help="Height of the scrollable document and fields panes")
 
     selected = list(main_tags)
     if detect_other:
@@ -334,17 +336,10 @@ def main():
 
     with left:
         st.subheader("Original document")
-        mode = st.radio("View", ["One page", "All pages"], horizontal=True, label_visibility="collapsed")
-        if mode == "One page":
-            jump = {f"{b['tag']} (page {b['pages'][0]})": b["pages"][0] for b in found}
-            target = st.selectbox("Jump to field", ["-"] + list(jump), index=0)
-            default_page = jump.get(target, 1)
-            page_no = st.number_input("Page", 1, len(pages), value=default_page, step=1)
-            st.image(render_page(pdf_bytes, page_no - 1, view_dpi), caption=f"Page {page_no} of {len(pages)}")
-        else:
-            with st.container(height=1000):
-                for i in range(len(pages)):
-                    st.image(render_page(pdf_bytes, i, view_dpi), caption=f"Page {i + 1} of {len(pages)}")
+        st.caption(f"{len(pages)} page(s) · scroll to compare with the extracted fields")
+        with st.container(height=pane_height):
+            for i in range(len(pages)):
+                st.image(render_page(pdf_bytes, i, view_dpi), caption=f"Page {i + 1} of {len(pages)}")
 
     with right:
         st.subheader("Extracted fields")
@@ -354,21 +349,23 @@ def main():
                            file_name=f"{base}_fields.json", mime="application/json", use_container_width=True)
         d2.download_button("Download TXT", to_txt(upload.name, found, missing),
                            file_name=f"{base}_fields.txt", mime="text/plain", use_container_width=True)
+        fields_box = st.container(height=pane_height)
 
-        counts = Counter(b["tag"] for b in found)
-        seen = Counter()
-        for b in found:  # document order
-            seen[b["tag"]] += 1
-            label = f"**{b['tag']}** {b['name']}"
-            if counts[b["tag"]] > 1:
-                label += f" (occurrence {seen[b['tag']]} of {counts[b['tag']]})"
-            st.markdown(label)
-            pages_txt = ", ".join(map(str, b["pages"]))
-            st.caption(f"Page{'s' if len(b['pages']) > 1 else ''} {pages_txt} · {len(b['lines'])} line(s)")
-            show_code(b["text"])
-        for t in missing:
-            st.markdown(f"**{t}** {TAG_NAMES.get(t, '')}")
-            st.warning("Not found in document")
+        with fields_box:
+            counts = Counter(b["tag"] for b in found)
+            seen = Counter()
+            for b in found:  # document order
+                seen[b["tag"]] += 1
+                label = f"**{b['tag']}** {b['name']}"
+                if counts[b["tag"]] > 1:
+                    label += f" (occurrence {seen[b['tag']]} of {counts[b['tag']]})"
+                st.markdown(label)
+                pages_txt = ", ".join(map(str, b["pages"]))
+                st.caption(f"Page{'s' if len(b['pages']) > 1 else ''} {pages_txt} · {len(b['lines'])} line(s)")
+                show_code(b["text"])
+            for t in missing:
+                st.markdown(f"**{t}** {TAG_NAMES.get(t, '')}")
+                st.warning("Not found in document")
 
     with st.expander("Validation details: cleaned text and removed header/footer lines"):
         for p in cleaned:
