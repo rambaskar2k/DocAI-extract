@@ -1,7 +1,5 @@
+# Used locally and by Streamlit Community Cloud (it reads this file next to app.py)
 streamlit>=1.40
 pymupdf>=1.24
 pillow>=10
 numpy
-# OCR for scanned pages only (CPU build, large download). The app still works without them for digital PDFs.
-paddlepaddle>=3.0
-paddleocr>=3.0

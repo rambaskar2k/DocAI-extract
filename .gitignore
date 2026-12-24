@@ -3,3 +3,5 @@ __pycache__/
 out/
 uploads/
 .env
+streamlit_poc/control_panel.json
+streamlit_poc/streamlit_app.log

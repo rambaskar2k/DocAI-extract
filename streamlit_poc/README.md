@@ -10,8 +10,8 @@ calls, no API key: documents never leave the machine.
 cd C:\Users\ramba\tradefinance-lc-extract
 python -m venv .venv                 # skip if .venv already exists
 .venv\Scripts\activate
-pip install streamlit pymupdf pillow numpy
-pip install paddlepaddle paddleocr   # only needed for scanned PDFs; large download
+pip install -r streamlit_poc/requirements.txt
+pip install -r streamlit_poc/requirements-ocr.txt   # only for scanned PDFs; large download
 ```
 
 ## Run
@@ -22,6 +22,26 @@ streamlit run app.py
 ```
 
 It opens at http://localhost:8501.
+
+## Control page (start / stop, share link)
+
+```
+cd streamlit_poc
+python control_panel.py      # then open http://127.0.0.1:8600
+```
+
+Start / Stop run or end the local app. The page also stores the Streamlit Cloud link so you
+can copy it for collaborators. It listens on 127.0.0.1, so only your PC can use the buttons.
+
+## Share with collaborators: Streamlit Community Cloud (free)
+
+1. Sign in at https://share.streamlit.io with GitHub.
+2. Create app: repo `rambaskar2k/DocAI-extract`, branch `main`, main file `streamlit_poc/app.py`.
+3. Private repo means a private app: invite collaborators by email under Settings > Sharing.
+4. Start, stop (sleep), reboot or delete the Cloud app from that dashboard. Idle apps sleep on their own.
+
+On Cloud, PDFs are processed on Streamlit's servers, not your PC, and there is no OCR
+(`requirements-ocr.txt` is local only), so scanned pages show "PaddleOCR not installed".
 
 ## How extraction works
 

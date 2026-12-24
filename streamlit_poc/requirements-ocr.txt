@@ -1,0 +1,3 @@
+# Local only: OCR for scanned pages (CPU build, large download). Too heavy for Streamlit Community Cloud.
+paddlepaddle>=3.0
+paddleocr>=3.0
